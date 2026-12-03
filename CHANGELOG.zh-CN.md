@@ -1,8 +1,22 @@
-﻿# 更新日志
+# 更新日志
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG.zh-CN.md)
 
 本文件记录项目的重要变更。应用版本见 `VERSION`；Tools 缓存修订号见 `TOOLS_REVISION`。
+
+## 0.8.3 — 2026-12-03
+
+### 修复
+
+- `r.slopeunits.clean.py` 方法 3 因 `lista2.splitlines` 未调用而报 `TypeError`，导致 clean 失败；现已修复。
+- clean 后自动检测 `cat=1` / 超大单元，并在其内部运行 `r.watershed`，拆分后重新合并，不影响正常斜坡单元。
+- clean 输出已有 `AREA_M2` 列时不再重复添加导致面积计算失败。
+- GRASS 日志增加 `SPLIT_LARGE` 状态。
+
+### 变更
+
+- 版本 0.8.3；Tools revision `2026-12-03.1`。
+- `areamax` 为空时，拆分阈值默认 `max(areamin × 50, DEM 面积的 1%)`；设置 `areamax` 时按该值执行。
 
 ## 0.8.2 — 2026-11-18
 

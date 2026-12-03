@@ -22,8 +22,8 @@ import zipfile
 
 import arcpy
 
-TOOL_VERSION = "0.8.2"
-TOOLS_REVISION = "2026-11-18.3"
+TOOL_VERSION = "0.8.3"
+TOOLS_REVISION = "2026-12-03.1"
 
 
 def _install_language():
@@ -2100,6 +2100,7 @@ class SweepSlopeUnits(object):
         if errors:
             raise arcpy.ExecuteError("参数扫描完成但有 {} 个失败；可再次运行断点续跑".format(len(errors)))
         arcpy.AddMessage("参数扫描完成: " + str(len(combos)) + " 个组合")
+
 
 
 

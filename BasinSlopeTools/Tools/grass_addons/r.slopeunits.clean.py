@@ -323,7 +323,7 @@ def clean_method_3(input_vect, output_vect, minarea):
             flags="c",
         )
         vicini = lista1.splitlines()
-        vicini.extend(lista2.splitlines)
+        vicini.extend(lista2.splitlines())
         vicini = sorted(set(vicini))
         if len(vicini) > 0:
             gs.message(
@@ -831,6 +831,7 @@ if __name__ == "__main__":
     options, flags = gs.parser()
     atexit.register(cleanup)
     main()
+
 
 
 

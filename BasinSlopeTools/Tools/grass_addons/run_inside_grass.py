@@ -33,6 +33,48 @@ def run_addon(script, args):
         gs.message(proc.stderr[-1000:])
 
 
+def split_large_units(dem, final, areamin, areamax):
+    """Split fallback cat=1 / oversized units with r.watershed.
+
+    r.slopeunits.create fills DEM cells without a slope unit with category 1.
+    On large flat/low-relief areas this becomes one giant polygon.  Keep normal
+    slope units, but replace those cells with watershed sub-basins.
+    """
+    try:
+        region = gs.region()
+        cell_area = float(region["nsres"]) * float(region["ewres"])
+        total_area = float(region["cells"]) * cell_area
+        if areamax:
+            limit_area = float(areamax)
+        else:
+            # cat=1 is always split; split other units only when they are
+            # clearly oversized (>= 10 km² or 1% of the DEM).
+            limit_area = max(float(areamin) * 50.0, total_area * 0.01)
+        limit_cells = max(100, int(limit_area / max(cell_area, 1e-9)))
+
+        gs.run_command("r.stats.zonal", base=final, cover=final,
+                       method="count", output="su_cnt", overwrite=True)
+        gs.mapcalc(
+            "large_slu_mask = if($src == 1 || su_cnt > $limit, 1, null())",
+            src=final, limit=limit_cells, overwrite=True)
+        basin_threshold = max(100, int(float(areamin) / max(cell_area, 1e-9)))
+        gs.run_command("r.watershed", elevation="dem",
+                       threshold=str(basin_threshold), basin="fallback_basin",
+                       overwrite=True)
+        gs.mapcalc(
+            "slu_split = if(isnull(large_slu_mask), $src, "
+            "if(isnull(fallback_basin), $src, 1000000 + fallback_basin))",
+            src=final, overwrite=True)
+        print(
+            "SPLIT_LARGE=OK limit_area_m2={:.1f} basin_threshold_cells={}".format(
+                limit_area, basin_threshold), flush=True)
+        return "slu_split"
+    except Exception as exc:
+        print("SPLIT_LARGE=FAILED: " + str(exc), flush=True)
+        gs.message(f"large-unit watershed split failed: {exc}")
+        return final
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dem", required=True)
@@ -94,6 +136,8 @@ def main():
         gs.message(f"clean failed, using raw slope units: {exc}")
         final = "slu_raw"
 
+    final = split_large_units("dem", final, args.areamin, args.areamax)
+
     gs.run_command("r.to.vect", input=final, output="slu_vect", type="area", overwrite=True)
     try:
         gs.run_command("r.slope.aspect", elevation="dem", aspect="aspect", overwrite=True)
@@ -120,10 +164,13 @@ def main():
         print("CVAR_FIELD=FAILED: " + str(exc), flush=True)
         gs.message(f"CVAR field failed: {exc}")
     try:
-        gs.run_command("v.db.addcolumn", map="slu_vect",
-                       columns="AREA_M2 double precision")
+        try:
+            gs.run_command("v.db.addcolumn", map="slu_vect",
+                           columns="AREA_M2 double precision")
+        except Exception:
+            pass
         gs.run_command("v.to.db", map="slu_vect", option="area",
-                       columns="AREA_M2", units="meters")
+                       columns="AREA_M2", units="meters", overwrite=True)
         print("AREA_FIELD=OK", flush=True)
     except Exception as exc:
         print("AREA_FIELD=FAILED: " + str(exc), flush=True)
@@ -146,5 +193,7 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
 
 

@@ -1,8 +1,22 @@
-﻿# Changelog
+# Changelog
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG.zh-CN.md)
 
 All notable changes to this project are documented here. The application version follows `VERSION`; the Tools cache revision follows `TOOLS_REVISION`.
+
+## 0.8.3 — 2026-12-03
+
+### Fixed
+
+- `r.slopeunits.clean.py` method 3 crashed with `TypeError: 'builtin_function_or_method' object is not iterable` because `lista2.splitlines` was not called. Clean now completes.
+- Fallback `cat=1` / oversized units are now split with `r.watershed` after clean; the split categories are merged back without changing normal slope units.
+- `AREA_M2` calculation no longer fails when the clean output already has that column.
+- Added `SPLIT_LARGE` status to the GRASS log and quality report run manifest.
+
+### Changed
+
+- Version 0.8.3; Tools revision `2026-12-03.1`.
+- Large-unit split threshold defaults to `max(areamin × 50, 1% of DEM area)` when `areamax` is empty; explicit `areamax` is honored.
 
 ## 0.8.2 — 2026-11-18
 

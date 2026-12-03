@@ -57,7 +57,7 @@ ArcGIS Pro 插件与 Python 工具箱，调用 GRASS GIS 的 `r.slopeunits.creat
 ## 安装
 
 1. 关闭 ArcGIS Pro；
-2. 运行 `BasinSlopeTools_Setup_0.8.2.exe`；
+2. 运行 `BasinSlopeTools_Setup_0.8.exe`；
 3. 选择 **English** 或 **简体中文**，阅读并接受双语许可协议，按提示查看百分比进度和详细安装事件；
 4. 重新打开 ArcGIS Pro，打开 **“R.slopeunits 斜坡单元”** 选项卡；
 5. 首次使用 Python Toolbox 时，Pro 询问是否允许运行代码，选择 **Yes**。
@@ -65,13 +65,13 @@ ArcGIS Pro 插件与 Python 工具箱，调用 GRASS GIS 的 `r.slopeunits.creat
 静默安装必须显式接受许可：
 
 ```powershell
-.\BasinSlopeTools_Setup_0.8.2.exe --silent --accept-license
+.\BasinSlopeTools_Setup_0.8.exe --silent --accept-license
 ```
 
 卸载可从 Windows“应用和功能”或命令行执行：
 
 ```powershell
-.\BasinSlopeTools_Setup_0.8.2.exe --uninstall
+.\BasinSlopeTools_Setup_0.8.exe --uninstall
 ```
 
 卸载前请关闭 ArcGIS Pro 和正在运行的 GRASS 分析任务。
@@ -145,6 +145,8 @@ tests/                  无外部依赖的 Python 测试
 项目采用 **GPL-2.0-or-later**。参见 [LICENSE](LICENSE)、[BasinSlopeTools/Licenses](BasinSlopeTools/Licenses)、[THIRD_PARTY_NOTICES.txt](BasinSlopeTools/Licenses/THIRD_PARTY_NOTICES.txt) 和 [SOURCE_OFFER.txt](BasinSlopeTools/Licenses/SOURCE_OFFER.txt)。
 
 GRASS GIS 及其 runtime 组件保留各自许可；ArcGIS Pro SDK 和 ArcPy 是 Esri 产品，本仓库不重新分发。
+
+
 
 
 

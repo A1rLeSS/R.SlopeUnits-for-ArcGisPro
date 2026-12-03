@@ -10,7 +10,7 @@
     <Image>Images\AddInDesktop32.png</Image>
     <Author>BasinSlopeCoupling</Author>
     <Company>BasinSlopeCoupling</Company>
-    <Date>2026-11-18</Date>
+    <Date>2026-12-03</Date>
     <Subject>Geoprocessing</Subject>
   </AddInInfo>
   <modules>
@@ -47,6 +47,7 @@
     </insertModule>
   </modules>
 </ArcGIS>
+
 
 
 

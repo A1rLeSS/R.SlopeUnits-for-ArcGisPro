@@ -56,7 +56,7 @@ Additional behaviour:
 ## Install
 
 1. Close ArcGIS Pro.
-2. Run `BasinSlopeTools_Setup_0.8.2.exe`.
+2. Run `BasinSlopeTools_Setup_0.8.exe`.
 3. Choose **English** or **简体中文**, read and accept the bilingual licence, then follow the percentage progress and detailed event log.
 4. Reopen ArcGIS Pro and open the **R.slopeunits** tab.
 5. On first use, allow the Python Toolbox to run when Pro asks.
@@ -64,13 +64,13 @@ Additional behaviour:
 Silent installation requires explicit licence acceptance:
 
 ```powershell
-.\BasinSlopeTools_Setup_0.8.2.exe --silent --accept-license
+.\BasinSlopeTools_Setup_0.8.exe --silent --accept-license
 ```
 
 Uninstall from Windows Apps & Features or with:
 
 ```powershell
-.\BasinSlopeTools_Setup_0.8.2.exe --uninstall
+.\BasinSlopeTools_Setup_0.8.exe --uninstall
 ```
 
 Close ArcGIS Pro and any running GRASS analysis before uninstalling.
@@ -144,6 +144,8 @@ Parts of the code, documentation, tests and release tooling in this repository w
 The project is distributed under **GPL-2.0-or-later**. See [LICENSE](LICENSE), [BasinSlopeTools/Licenses](BasinSlopeTools/Licenses), [THIRD_PARTY_NOTICES.txt](BasinSlopeTools/Licenses/THIRD_PARTY_NOTICES.txt) and [SOURCE_OFFER.txt](BasinSlopeTools/Licenses/SOURCE_OFFER.txt).
 
 GRASS GIS and bundled runtime components retain their own licences. ArcGIS Pro SDK and ArcPy are Esri products and are not redistributed by this repository.
+
+
 
 
 
