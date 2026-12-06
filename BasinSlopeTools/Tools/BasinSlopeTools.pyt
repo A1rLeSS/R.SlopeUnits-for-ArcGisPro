@@ -22,8 +22,8 @@ import zipfile
 
 import arcpy
 
-TOOL_VERSION = "0.8.3"
-TOOLS_REVISION = "2026-12-03.1"
+TOOL_VERSION = "0.8.4"
+TOOLS_REVISION = "2026-12-06.2"
 
 
 def _install_language():
@@ -739,7 +739,8 @@ class Toolbox(object):
     def __init__(self):
         self.label = _T("R.slopeunits slope units", "R.slopeunits 斜坡单元")
         self.alias = "r_slopeunits"
-        self.tools = [SlopeUnits, BatchSlopeUnits, SweepSlopeUnits]
+        self.tools = [SlopeUnits, BatchSlopeUnits, SweepSlopeUnits,
+                      TiledSlopeUnits, CompareSlopeUnits]
 
 
 class SlopeUnits(object):
@@ -2100,6 +2101,306 @@ class SweepSlopeUnits(object):
         if errors:
             raise arcpy.ExecuteError("参数扫描完成但有 {} 个失败；可再次运行断点续跑".format(len(errors)))
         arcpy.AddMessage("参数扫描完成: " + str(len(combos)) + " 个组合")
+
+
+class TiledSlopeUnits(object):
+    """Experimental single-DEM tiled/parallel slope units."""
+
+    def __init__(self):
+        self.label = _T("Tiled parallel slope units (experimental)",
+                        "分块并行斜坡单元（实验）")
+        self.description = _T(
+            "Split one DEM into overlapping tiles, run one GRASS process per tile, "
+            "clip to core tiles and merge. Compare with the single-process tool.",
+            "将单个 DEM 切成带 overlap 的分块，每块独立 GRASS 进程运行，"
+            "裁剪回核心块后合并；必须与传统单进程结果比较。")
+        self.canRunInBackground = False
+
+    def getParameterInfo(self):
+        dem = arcpy.Parameter(
+            displayName=_T("DEM file (GeoTIFF/IMG/ASC)", "DEM 文件（GeoTIFF/IMG/ASC）"),
+            name="dem", datatype="DEFile", parameterType="Optional",
+            direction="Input")
+        dem.filter.list = ["tif", "tiff", "img", "asc"]
+        dem_folder = arcpy.Parameter(
+            displayName=_T("Or ESRI Grid folder (contains hdr.adf)",
+                           "或 ESRI Grid 文件夹（含 hdr.adf）"),
+            name="dem_folder", datatype="DEFolder", parameterType="Optional",
+            direction="Input")
+        out_gpkg = arcpy.Parameter(
+            displayName=_T("Merged output GeoPackage", "合并输出 GeoPackage"),
+            name="out_gpkg", datatype="DEFile", parameterType="Required",
+            direction="Output")
+        out_gpkg.filter.list = ["gpkg"]
+        grass_bat = arcpy.Parameter(
+            displayName=_T("GRASS grass85.bat (optional)", "GRASS grass85.bat（可选）"),
+            name="grass_bat", datatype="DEFile", parameterType="Optional",
+            direction="Input")
+        grass_bat.filter.list = ["bat"]
+        processes = arcpy.Parameter(
+            displayName=_T("Parallel processes (1-16)", "并行进程数（1–16）"),
+            name="processes", datatype="GPLong", parameterType="Required",
+            direction="Input")
+        processes.value = 4
+        tile_size = arcpy.Parameter(
+            displayName=_T("Tile size (pixels)", "分块大小（像元）"),
+            name="tile_size", datatype="GPLong", parameterType="Required",
+            direction="Input")
+        tile_size.value = 2048
+        overlap = arcpy.Parameter(
+            displayName=_T("Tile overlap (pixels)", "分块 overlap（像元）"),
+            name="overlap", datatype="GPLong", parameterType="Required",
+            direction="Input")
+        overlap.value = 256
+        thresh = arcpy.Parameter(
+            displayName=_T("Initial threshold thresh (m²)", "初始阈值 thresh (m²)"),
+            name="thresh", datatype="GPDouble", parameterType="Required",
+            direction="Input")
+        thresh.value = 250000
+        areamin = arcpy.Parameter(
+            displayName=_T("Minimum area areamin (m²)", "最小面积 areamin (m²)"),
+            name="areamin", datatype="GPDouble", parameterType="Required",
+            direction="Input")
+        areamin.value = 200000
+        areamax = arcpy.Parameter(
+            displayName=_T("Maximum area areamax (m², optional)", "最大面积 areamax (m²，可选)"),
+            name="areamax", datatype="GPDouble", parameterType="Optional",
+            direction="Input")
+        cvmin = arcpy.Parameter(
+            displayName=_T("Aspect circular variance cvmin (0-1)", "坡向圆方差阈值 cvmin (0-1)"),
+            name="cvmin", datatype="GPDouble", parameterType="Required",
+            direction="Input")
+        cvmin.value = 0.25
+        rf = arcpy.Parameter(
+            displayName=_T("Threshold reduction factor rf", "阈值递减因子 rf"),
+            name="rf", datatype="GPLong", parameterType="Required",
+            direction="Input")
+        rf.value = 2
+        maxiteration = arcpy.Parameter(
+            displayName=_T("Maximum iterations maxiteration", "最大迭代次数 maxiteration"),
+            name="maxiteration", datatype="GPLong", parameterType="Required",
+            direction="Input")
+        maxiteration.value = 50
+        convergence = arcpy.Parameter(
+            displayName=_T("MFD convergence factor convergence (1-10)",
+                           "MFD 收敛因子 convergence (1-10)"),
+            name="convergence", datatype="GPLong", parameterType="Required",
+            direction="Input")
+        convergence.value = 5
+        sfd = arcpy.Parameter(
+            displayName=_T("Use SFD (D8); MFD is default", "使用 SFD (D8)，默认 MFD"),
+            name="sfd", datatype="GPBoolean", parameterType="Optional",
+            direction="Input")
+        sfd.value = False
+        cleansize = arcpy.Parameter(
+            displayName=_T("Small-unit cleaning area cleansize (m²)",
+                           "清理小单元面积 cleansize (m²)"),
+            name="cleansize", datatype="GPLong", parameterType="Required",
+            direction="Input")
+        cleansize.value = 25000
+        clean_method = arcpy.Parameter(
+            displayName=_T("Cleaning method", "清理方法 clean method"),
+            name="clean_method", datatype="GPString", parameterType="Required",
+            direction="Input")
+        clean_method.filter.list = ["快速（方法1）", "条纹清理（方法2）", "详细清理（方法3）"]
+        clean_method.value = "快速（方法1）"
+        map_output = arcpy.Parameter(
+            displayName=_T("Add merged result to current map", "加载合并结果到当前地图"),
+            name="map_output", datatype="GPBoolean", parameterType="Optional",
+            direction="Input")
+        map_output.value = True
+        symbology = arcpy.Parameter(
+            displayName=_T("Symbolize by CVAR", "自动按 CVAR 符号化"),
+            name="symbology", datatype="GPBoolean", parameterType="Optional",
+            direction="Input")
+        symbology.value = True
+        return [dem, dem_folder, out_gpkg, grass_bat, processes, tile_size,
+                overlap, thresh, areamin, areamax, cvmin, rf, maxiteration,
+                convergence, sfd, cleansize, clean_method, map_output, symbology]
+
+    def isLicensed(self):
+        return True
+
+    def updateParameters(self, parameters):
+        if parameters[0].altered and parameters[0].value:
+            parameters[1].value = None
+        elif parameters[1].altered and parameters[1].value:
+            parameters[0].value = None
+        if not parameters[3].altered:
+            parameters[3].value = default_grass()
+
+    def updateMessages(self, parameters):
+        for p in parameters:
+            p.clearMessage()
+        if not parameters[0].value and not parameters[1].value:
+            parameters[0].setErrorMessage("选择 DEM 文件或 ESRI Grid 文件夹")
+        if parameters[0].value and parameters[1].value:
+            parameters[0].setErrorMessage("DEM 文件和 ESRI Grid 文件夹只能二选一")
+        try:
+            procs = int(parameters[4].value)
+            if not 1 <= procs <= 16:
+                parameters[4].setErrorMessage("并行进程数必须为 1–16")
+            tile = int(parameters[5].value)
+            ov = int(parameters[6].value)
+            if tile < 512:
+                parameters[5].setErrorMessage("分块大小建议 >= 512")
+            if ov < 0 or ov >= tile:
+                parameters[6].setErrorMessage("overlap 必须 >=0 且小于 tile size")
+        except Exception:
+            pass
+
+    def execute(self, parameters, messages):
+        dem_file = parameters[0].valueAsText
+        dem_folder = parameters[1].valueAsText
+        dem = dem_file or dem_folder
+        if not dem:
+            raise arcpy.ExecuteError("请选择 DEM 文件或 ESRI Grid 文件夹")
+        dem = _normalize_dem_path(dem)
+        out_gpkg = parameters[2].valueAsText
+        if not out_gpkg.lower().endswith(".gpkg"):
+            raise arcpy.ExecuteError("输出必须是 .gpkg")
+        grass = parameters[3].valueAsText or default_grass()
+        processes = int(parameters[4].value)
+        tile_size = int(parameters[5].value)
+        overlap = int(parameters[6].value)
+        thresh = float(parameters[7].value)
+        areamin = float(parameters[8].value)
+        areamax = float(parameters[9].value) if parameters[9].value else None
+        cvmin = float(parameters[10].value)
+        rf = int(parameters[11].value)
+        maxiteration = int(parameters[12].value)
+        convergence = int(parameters[13].value)
+        sfd = bool(parameters[14].value)
+        cleansize = int(parameters[15].value)
+        clean_method = parameters[16].valueAsText or "快速（方法1）"
+        map_output = bool(parameters[17].value)
+        symbology = bool(parameters[18].value)
+
+        temp = tempfile.mkdtemp(prefix="slu_tiled_ui_")
+        try:
+            dem_tif = os.path.join(temp, "dem.tif")
+            if os.path.splitext(dem.lower())[1] in (".tif", ".tiff"):
+                dem_tif = dem
+            else:
+                arcpy.AddMessage("转换为临时 GeoTIFF: " + dem_tif)
+                arcpy.management.CopyRaster(dem, dem_tif)
+
+            if os.path.exists(out_gpkg):
+                os.remove(out_gpkg)
+            cmd = [
+                sys.executable,
+                os.path.join(HERE, "tiled_parallel_slope_units.py"),
+                "--dem", dem_tif,
+                "--out", out_gpkg,
+                "--processes", str(processes),
+                "--tile-size", str(tile_size),
+                "--overlap", str(overlap),
+                "--thresh", str(thresh),
+                "--areamin", str(areamin),
+                "--cvmin", str(cvmin),
+                "--rf", str(rf),
+                "--maxiteration", str(maxiteration),
+                "--convergence", str(convergence),
+                "--clean-method", clean_method,
+                "--cleansize", str(cleansize),
+                "--grass", grass,
+            ]
+            if areamax is not None:
+                cmd += ["--areamax", str(areamax)]
+            if sfd:
+                cmd += ["--sfd"]
+            arcpy.AddMessage("分块并行: {0} processes, tile={1}, overlap={2}".format(
+                processes, tile_size, overlap))
+            proc = subprocess.Popen(
+                cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, encoding="utf-8", errors="replace", bufsize=1)
+            for raw in iter(proc.stdout.readline, ""):
+                for line in raw.replace("\r", "\n").splitlines():
+                    line = line.strip()
+                    if not line or line.count("%") >= 2:
+                        continue
+                    arcpy.AddMessage(line)
+            if proc.wait() != 0:
+                raise arcpy.ExecuteError("分块并行失败，见上方日志")
+            if not os.path.exists(out_gpkg):
+                raise arcpy.ExecuteError("未生成合并结果: " + out_gpkg)
+            arcpy.AddMessage("合并完成: " + out_gpkg)
+            if map_output:
+                try:
+                    aprx = arcpy.mp.ArcGISProject("CURRENT")
+                    if aprx and aprx.activeMap:
+                        layer = aprx.activeMap.addDataFromPath(out_gpkg)
+                        if symbology:
+                            SlopeUnits()._apply_symbology(aprx, layer)
+                except Exception as exc:
+                    arcpy.AddWarning("结果已生成，但加载地图失败: " + str(exc))
+        finally:
+            shutil.rmtree(temp, ignore_errors=True)
+
+
+class CompareSlopeUnits(object):
+    def __init__(self):
+        self.label = _T("Compare slope units (overlap)", "比较斜坡单元（重合度）")
+        self.description = _T(
+            "Compare a reference single-process slope-unit layer with a tiled/parallel candidate.",
+            "比较传统单进程斜坡单元与分块并行结果的重合度、对象 F1 和边界 F1。")
+        self.canRunInBackground = False
+
+    def getParameterInfo(self):
+        ref = arcpy.Parameter(
+            displayName=_T("Reference GPKG (single process)", "参考 GPKG（单进程）"),
+            name="reference", datatype="DEFile", parameterType="Required",
+            direction="Input")
+        ref.filter.list = ["gpkg"]
+        cand = arcpy.Parameter(
+            displayName=_T("Candidate GPKG (tiled/parallel)", "候选 GPKG（分块并行）"),
+            name="candidate", datatype="DEFile", parameterType="Required",
+            direction="Input")
+        cand.filter.list = ["gpkg"]
+        out_dir = arcpy.Parameter(
+            displayName=_T("Output folder", "输出文件夹"), name="out_dir",
+            datatype="DEFolder", parameterType="Required", direction="Output")
+        cell = arcpy.Parameter(
+            displayName=_T("Comparison cell size (m)", "比较像元大小（m）"),
+            name="cell_size", datatype="GPDouble", parameterType="Required",
+            direction="Input")
+        cell.value = 10.0
+        tolerances = arcpy.Parameter(
+            displayName=_T("Boundary tolerances (cells, space separated)",
+                           "边界容差（像元，空格分隔）"),
+            name="tolerances", datatype="GPString", parameterType="Required",
+            direction="Input")
+        tolerances.value = "1 2 5"
+        return [ref, cand, out_dir, cell, tolerances]
+
+    def isLicensed(self):
+        return True
+
+    def execute(self, parameters, messages):
+        ref = parameters[0].valueAsText
+        cand = parameters[1].valueAsText
+        out_dir = parameters[2].valueAsText
+        cell = float(parameters[3].value)
+        tol = str(parameters[4].value or "1 2 5").split()
+        os.makedirs(out_dir, exist_ok=True)
+        cmd = [sys.executable, os.path.join(HERE, "compare_slope_units.py"),
+               "--reference", ref, "--candidate", cand,
+               "--out-dir", out_dir, "--cell-size", str(cell),
+               "--tolerances"] + tol
+        proc = subprocess.Popen(
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, encoding="utf-8", errors="replace", bufsize=1)
+        for raw in iter(proc.stdout.readline, ""):
+            for line in raw.replace("\r", "\n").splitlines():
+                if line.strip():
+                    arcpy.AddMessage(line.strip())
+        if proc.wait() != 0:
+            raise arcpy.ExecuteError("重合度比较失败，见上方日志")
+        arcpy.AddMessage("比较报告: " + os.path.join(out_dir, "compare_report.md"))
+
+
+
+
 
 
 

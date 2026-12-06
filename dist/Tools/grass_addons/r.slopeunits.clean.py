@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 #
 ############################################################################
 #
@@ -105,8 +105,8 @@ def cleanup():
 def clean_method_3(input_vect, output_vect, minarea):
     """Clean up"""
     region = gs.region()
-    nsres = region["nsres"]
-    ewres = region["ewres"]
+    nsres = float(region["nsres"])
+    ewres = float(region["ewres"])
     smarea = 10 * nsres * ewres
 
     gs.run_command(
@@ -555,8 +555,8 @@ def clean_method_3(input_vect, output_vect, minarea):
 def clean_small_areas(dem, slumap, plains, cleansize, slumapclean):
     """Cleaning of small areas"""
     region = gs.region()
-    nsres = region["nsres"]
-    ewres = region["ewres"]
+    nsres = float(region["nsres"])
+    ewres = float(region["ewres"])
 
     if not flags["n"]:
         if not flags["m"]:
@@ -831,6 +831,7 @@ if __name__ == "__main__":
     options, flags = gs.parser()
     atexit.register(cleanup)
     main()
+
 
 
 

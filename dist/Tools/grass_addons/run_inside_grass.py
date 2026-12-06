@@ -4,6 +4,8 @@ import argparse
 import os
 import subprocess
 import sys
+import threading
+import time
 import grass.script as gs
 
 try:
@@ -15,22 +17,67 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ADDONS = HERE
 
 
-def run_addon(script, args):
-    """在 GRASS 会话内运行 addon Python 脚本。"""
+def run_addon(script, args, label="GRASS", heartbeat=60):
+    """Run an addon while streaming its output to the GRASS parent.
+
+    ArcGIS only sees the parent's stdout.  Capturing the clean/create child
+    silently makes long runs look frozen, so stream every line instead.
+    """
     env = os.environ.copy()
     env["GRASS_OVERWRITE"] = "1"
-    proc = subprocess.run(
-        [sys.executable, script] + args,
-        capture_output=True, text=True, encoding="utf-8", errors="replace", env=env,
+    env["PYTHONUNBUFFERED"] = "1"
+    cmd = [sys.executable, script] + args
+    output = []
+    stop = threading.Event()
+    started = time.time()
+
+    def hb():
+        while not stop.wait(max(1, int(heartbeat))):
+            print(
+                f"[{label}] still running {int(time.time() - started)} s ...",
+                flush=True,
+            )
+
+    thread = None
+    if heartbeat and heartbeat > 0:
+        thread = threading.Thread(target=hb, daemon=True)
+        thread.start()
+
+    proc = subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+        bufsize=1,
     )
-    if proc.stdout:
-        gs.message(proc.stdout[-2000:])
-    if proc.returncode != 0:
+    try:
+        for raw in iter(proc.stdout.readline, ""):
+            for line in raw.replace("\r", "\n").splitlines():
+                line = line.strip()
+                if not line:
+                    continue
+                output.append(line)
+                if len(output) > 4000:
+                    output = output[-4000:]
+                print(line, flush=True)
+        returncode = proc.wait()
+    except BaseException:
+        proc.kill()
+        raise
+    finally:
+        stop.set()
+        if thread is not None:
+            thread.join(timeout=2)
+
+    stdout = "\n".join(output)
+    if returncode != 0:
         raise RuntimeError(
-            f"addon failed: {script}\nSTDOUT:\n{proc.stdout[-3000:]}\nSTDERR:\n{proc.stderr[-3000:]}"
+            f"addon failed: {script}\nSTDOUT:\n{stdout[-3000:]}"
         )
-    if proc.stderr:
-        gs.message(proc.stderr[-1000:])
+    return stdout
 
 
 def split_large_units(dem, final, areamin, areamax):
@@ -115,7 +162,9 @@ def main():
         create_args.append(f"areamax={args.areamax}")
     if args.sfd:
         create_args.append("-s")
-    run_addon(os.path.join(ADDONS, "r.slopeunits.create.py"), create_args)
+    print("CREATE_START method=create", flush=True)
+    run_addon(os.path.join(ADDONS, "r.slopeunits.create.py"), create_args,
+              label="CREATE", heartbeat=60)
 
     clean_args = [
         "demmap=dem",
@@ -127,10 +176,19 @@ def main():
         clean_args.append("-m")
     elif args.clean_method == "详细清理（方法3）":
         clean_args.append("-n")
+    print(f"CLEAN_START method={args.clean_method}", flush=True)
+    if args.clean_method == "详细清理（方法3）":
+        print(
+            "CLEAN_WARNING=详细清理（方法3）非常慢；大范围数据建议改用快速（方法1）",
+            flush=True)
+    clean_started = time.time()
     try:
-        run_addon(os.path.join(ADDONS, "r.slopeunits.clean.py"), clean_args)
+        run_addon(os.path.join(ADDONS, "r.slopeunits.clean.py"), clean_args,
+                  label="CLEAN", heartbeat=60)
         final = "slu_clean"
-        print("CLEAN_STATUS=OK", flush=True)
+        print(
+            f"CLEAN_STATUS=OK elapsed={int(time.time() - clean_started)} s",
+            flush=True)
     except Exception as exc:
         print("CLEAN_STATUS=FAILED: " + str(exc), flush=True)
         gs.message(f"clean failed, using raw slope units: {exc}")

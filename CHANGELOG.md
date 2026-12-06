@@ -4,6 +4,34 @@
 
 All notable changes to this project are documented here. The application version follows `VERSION`; the Tools cache revision follows `TOOLS_REVISION`.
 
+## 0.8.4 — 2026-12-06
+
+### Added
+
+- New Python Toolbox tool **Tiled parallel slope units (experimental)**:
+  split one DEM into overlapping tiles, run independent GRASS processes,
+  clip to core tiles and merge. Parameters include `processes` (1–16),
+  `tile_size` and `overlap`.
+- New Python Toolbox tool **Compare slope units (overlap)**:
+  compares a single-process reference with a tiled/parallel candidate and
+  reports area coverage/purity, object precision/recall/F1 and boundary F1
+  at 1/2/5 cell tolerances.
+- Real-time `CREATE`/`CLEAN` logs, a 60 s heartbeat and an explicit warning
+  when the slow detailed clean method 3 is selected.
+
+### Fixed
+
+- `r.slopeunits.clean` method 3 now parses GRASS region resolution as numbers.
+- `AREA_M2` no longer fails when the clean output already contains the column.
+- Tile-mode auto-split remains after clean; test candidate outputs against a
+  single-process reference before using them operationally.
+
+### Changed
+
+- Version 0.8.4; Tools revision `2026-12-06.2`.
+- Tiled mode is intentionally **experimental** because slope units are not
+  strictly tile-independent at seams.
+
 ## 0.8.3 — 2026-12-03
 
 ### Fixed
