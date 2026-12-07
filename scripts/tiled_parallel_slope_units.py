@@ -25,6 +25,7 @@ import numpy as np
 import rasterio
 from rasterio.windows import Window, transform as window_transform
 from shapely.geometry import box
+from shapely import set_precision
 import geopandas as gpd
 import pandas as pd
 
@@ -193,9 +194,11 @@ def main():
         if not parts:
             raise SystemExit("No output polygons")
         out = gpd.GeoDataFrame(pd.concat(parts, ignore_index=True), crs=parts[0].crs)
-        out["geometry"] = [g if g is None or g.is_valid else g.make_valid()
-                           for g in out.geometry]
-        out = out[out.geometry.notna() & ~out.geometry.is_empty].copy()
+        out["geometry"] = [
+            set_precision(g, 0.01) if g is not None and not g.is_empty else g
+            for g in out.geometry
+        ]
+        out = out[~out.geometry.is_empty & out.geometry.notna()].copy()
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)
         out.to_file(args.out, layer="slope_units", driver="GPKG")
         meta = {

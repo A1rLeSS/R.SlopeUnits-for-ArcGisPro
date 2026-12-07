@@ -4,6 +4,30 @@
 
 All notable changes to this project are documented here. The application version follows `VERSION`; the Tools cache revision follows `TOOLS_REVISION`.
 
+## 0.8.5 — 2026-12-07
+
+### Added
+
+- **Compare slope units** is now a dedicated ribbon button on the `R.slopeunits` tab; it opens the overlap comparison tool directly.
+- The single-DEM **Generate slope units** tool now has optional tiled/parallel parameters: `Enable tiled parallel mode`, `processes`, `tile_size` and `overlap`.
+
+### Changed
+
+- Tiled mode is integrated into the main Generate tool instead of being a separate toolbox tool.
+- The extra tiled parameters are disabled until tiled mode is enabled.
+- Selecting tiled mode shows a parameter warning and an execution warning; use the comparison tool before operational use.
+- Removed the separate **Tiled parallel slope units (experimental)** entry from the toolbox list.
+
+### Fixed
+
+- Tiled merge now applies a 0.01 m coordinate precision pass, eliminating ArcGIS Shape integrity errors at tile seams.
+- Tiled output no longer triggers the GeoPandas empty-geometry warning.
+
+### Notes
+
+- Version 0.8.5; Tools revision `2026-12-07.1`.
+- Tiled mode remains **experimental**: slope units are not strictly tile-independent at seams.
+
 ## 0.8.4 — 2026-12-06
 
 ### Added

@@ -22,8 +22,8 @@ import zipfile
 
 import arcpy
 
-TOOL_VERSION = "0.8.4"
-TOOLS_REVISION = "2026-12-06.2"
+TOOL_VERSION = "0.8.5"
+TOOLS_REVISION = "2026-12-07.1"
 
 
 def _install_language():
@@ -740,7 +740,7 @@ class Toolbox(object):
         self.label = _T("R.slopeunits slope units", "R.slopeunits 斜坡单元")
         self.alias = "r_slopeunits"
         self.tools = [SlopeUnits, BatchSlopeUnits, SweepSlopeUnits,
-                      TiledSlopeUnits, CompareSlopeUnits]
+                      CompareSlopeUnits]
 
 
 class SlopeUnits(object):
@@ -872,10 +872,33 @@ class SlopeUnits(object):
             parameterType="Optional", direction="Input")
         cpu_threads.value = 0
 
+        tiled_mode = arcpy.Parameter(
+            displayName=_T("Enable tiled parallel mode (experimental; warns at run)",
+                           "启用分块并行（实验性，选中时警告）"),
+            name="tiled_mode", datatype="GPBoolean",
+            parameterType="Optional", direction="Input")
+        tiled_mode.value = False
+        tiled_processes = arcpy.Parameter(
+            displayName=_T("Tiled parallel processes (1-16)", "分块并行进程数（1–16）"),
+            name="tiled_processes", datatype="GPLong",
+            parameterType="Optional", direction="Input")
+        tiled_processes.value = 4
+        tiled_tile_size = arcpy.Parameter(
+            displayName=_T("Tiled mode: tile size (pixels)", "分块模式：分块大小（像元）"),
+            name="tiled_tile_size", datatype="GPLong",
+            parameterType="Optional", direction="Input")
+        tiled_tile_size.value = 2048
+        tiled_overlap = arcpy.Parameter(
+            displayName=_T("Tiled mode: overlap (pixels)", "分块模式：overlap（像元）"),
+            name="tiled_overlap", datatype="GPLong",
+            parameterType="Optional", direction="Input")
+        tiled_overlap.value = 256
+
         return [dem, dem_folder, cpu_threads, out_gpkg, grass_bat, epsg,
                 preset, thresh, areamin, areamax, cvmin, rf, maxiteration,
                 convergence, sfd, cleansize, clean_method, make_gdb, symbology,
-                map_output, export_formats, make_bundle, overwrite]
+                map_output, export_formats, make_bundle, overwrite,
+                tiled_mode, tiled_processes, tiled_tile_size, tiled_overlap]
 
     def isLicensed(self):
         return True
@@ -917,6 +940,9 @@ class SlopeUnits(object):
                 parameters[15].value = values["cleansize"]
         if parameters[18].value and parameters[19].value and not parameters[17].value:
             parameters[17].value = True
+        tiled = bool(parameters[23].value)
+        for index in (24, 25, 26):
+            parameters[index].enabled = tiled
         return
 
     def updateMessages(self, parameters):
@@ -984,6 +1010,22 @@ class SlopeUnits(object):
         if clean_method and clean_method not in [
                 "快速（方法1）", "条纹清理（方法2）", "详细清理（方法3）"]:
             err(16, "未知的 clean method")
+        tiled_mode = bool(parameters[23].value)
+        if tiled_mode:
+            parameters[23].setWarningMessage(
+                "实验性功能：分块接缝可能改变斜坡单元，请先用单进程结果比较。")
+            try:
+                procs = int(parameters[24].value)
+                tile = int(parameters[25].value)
+                overlap = int(parameters[26].value)
+                if not 1 <= procs <= 16:
+                    err(24, "分块并行进程数必须为 1–16")
+                if tile < 512:
+                    err(25, "分块大小建议 ≥ 512 像元")
+                if overlap < 0 or overlap >= tile:
+                    err(26, "overlap 必须 ≥0 且小于分块大小")
+            except Exception:
+                pass
         return
 
     def _apply_symbology(self, aprx, layer):
@@ -1097,13 +1139,76 @@ class SlopeUnits(object):
         if cleansize < 0:
             raise arcpy.ExecuteError("cleansize 不能为负数")
 
+    def _run_tiled(self, dem, out_gpkg, grass_bat, processes, tile_size,
+                   overlap, thresh, areamin, areamax, cvmin, rf,
+                   maxiteration, convergence, sfd, cleansize, clean_method,
+                   cpu_threads, log_path):
+        """Run the tiled/parallel core, streaming its output into Pro."""
+        temp = tempfile.mkdtemp(prefix="slu_tiled_main_")
+        try:
+            actual_dem = dem
+            if os.path.splitext(dem.lower())[1] not in (".tif", ".tiff"):
+                actual_dem = os.path.join(temp, "dem.tif")
+                arcpy.AddMessage("转换为临时 GeoTIFF: " + actual_dem)
+                arcpy.management.CopyRaster(dem, actual_dem)
+            if os.path.exists(out_gpkg):
+                os.remove(out_gpkg)
+            cmd = [
+                sys.executable,
+                os.path.join(HERE, "tiled_parallel_slope_units.py"),
+                "--dem", actual_dem, "--out", out_gpkg,
+                "--processes", str(processes),
+                "--tile-size", str(tile_size),
+                "--overlap", str(overlap),
+                "--thresh", str(thresh),
+                "--areamin", str(areamin),
+                "--cvmin", str(cvmin),
+                "--rf", str(rf),
+                "--maxiteration", str(maxiteration),
+                "--convergence", str(convergence),
+                "--clean-method", clean_method,
+                "--cleansize", str(cleansize),
+                "--grass", grass_bat,
+                "--threads", str(cpu_threads or 0),
+            ]
+            if areamax is not None:
+                cmd += ["--areamax", str(areamax)]
+            if sfd:
+                cmd += ["--sfd"]
+            with open(log_path, "a", encoding="utf-8") as log:
+                log.write("COMMAND: " + " ".join(cmd) + "\n")
+            proc = subprocess.Popen(
+                cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, encoding="utf-8", errors="replace", bufsize=1)
+            output = []
+            for raw in iter(proc.stdout.readline, ""):
+                for line in raw.replace("\r", "\n").splitlines():
+                    line = line.strip()
+                    if not line:
+                        continue
+                    output.append(line)
+                    if len(output) > 4000:
+                        output = output[-4000:]
+                    if line.count("%") < 2:
+                        arcpy.AddMessage(line)
+                    with open(log_path, "a", encoding="utf-8") as log:
+                        log.write(line + "\n")
+            if proc.wait() != 0:
+                raise arcpy.ExecuteError(
+                    "分块并行失败，详情见日志: " + log_path)
+            if not os.path.exists(out_gpkg):
+                raise arcpy.ExecuteError("分块并行未生成输出: " + out_gpkg)
+            return {"clean_failed": False, "stdout": "\n".join(output)}
+        finally:
+            shutil.rmtree(temp, ignore_errors=True)
+
     def execute(self, parameters, messages):
         arcpy.AddMessage("R.slopeunits {0} | Tools {1} | Python {2}".format(
             TOOL_VERSION, TOOLS_REVISION, sys.version.split()[0]))
-        arcpy.AddMessage("System: {0} | logical CPUs: {1} | workers: 1".format(
+        arcpy.AddMessage("System: {0} | logical CPUs: {1}".format(
             platform.platform(), os.cpu_count() or 1))
-        arcpy.AddMessage(_T("Mode: single DEM, one GRASS process (serial); CPU threads: {0}",
-                            "执行模式：单 DEM，1 个 GRASS 进程（串行）；CPU 线程数：{0}")
+        arcpy.AddMessage(_T("Mode: single DEM; tiled parallel is optional; CPU threads: {0}",
+                            "执行模式：单 DEM；分块并行可选；CPU 线程数：{0}")
                         .format(int(parameters[2].value or 0) or "auto"))
         dem = parameters[0].valueAsText
         dem_folder = parameters[1].valueAsText
@@ -1134,6 +1239,23 @@ class SlopeUnits(object):
         export_formats = list(parameters[20].values or [])
         make_bundle = bool(parameters[21].value)
         overwrite = bool(parameters[22].value)
+        tiled_mode = bool(parameters[23].value)
+        tiled_processes = int(parameters[24].value or 4)
+        tiled_tile_size = int(parameters[25].value or 2048)
+        tiled_overlap = int(parameters[26].value or 256)
+        if tiled_mode:
+            arcpy.AddWarning(
+                "已启用“分块并行（实验性）”：分块接缝可能改变斜坡单元；"
+                "运行后请用“比较斜坡单元（重合度）”与传统单进程结果比较。")
+            if not 1 <= tiled_processes <= 16:
+                raise arcpy.ExecuteError("分块并行进程数必须为 1–16")
+            if tiled_tile_size < 512:
+                raise arcpy.ExecuteError("分块大小建议 ≥ 512 像元")
+            if tiled_overlap < 0 or tiled_overlap >= tiled_tile_size:
+                raise arcpy.ExecuteError("overlap 必须 ≥0 且小于分块大小")
+            arcpy.AddMessage(
+                "分块并行: {0} processes, tile={1}, overlap={2}".format(
+                    tiled_processes, tiled_tile_size, tiled_overlap))
         if symbology and not map_output:
             symbology = False
             arcpy.AddMessage("未选择加载到当前地图，自动符号化已跳过")
@@ -1201,13 +1323,24 @@ class SlopeUnits(object):
             arcpy.AddMessage(line)
 
         try:
-            result = run(
-                dem=dem, out_gpkg=out_gpkg, thresh=thresh, areamin=areamin,
-                cvmin=cvmin, rf=rf, maxiteration=maxiteration, areamax=areamax,
-                convergence=convergence, sfd=sfd, cleansize=cleansize,
-                clean_method=clean_method,
-                grass_bat=grass_bat, epsg=epsg, log_path=log_path,
-                progress=progress, threads=cpu_threads)
+            if tiled_mode:
+                result = self._run_tiled(
+                    dem=dem, out_gpkg=out_gpkg, grass_bat=grass_bat,
+                    processes=tiled_processes, tile_size=tiled_tile_size,
+                    overlap=tiled_overlap, thresh=thresh, areamin=areamin,
+                    areamax=areamax, cvmin=cvmin, rf=rf,
+                    maxiteration=maxiteration, convergence=convergence,
+                    sfd=sfd, cleansize=cleansize,
+                    clean_method=clean_method, cpu_threads=cpu_threads,
+                    log_path=log_path)
+            else:
+                result = run(
+                    dem=dem, out_gpkg=out_gpkg, thresh=thresh, areamin=areamin,
+                    cvmin=cvmin, rf=rf, maxiteration=maxiteration, areamax=areamax,
+                    convergence=convergence, sfd=sfd, cleansize=cleansize,
+                    clean_method=clean_method,
+                    grass_bat=grass_bat, epsg=epsg, log_path=log_path,
+                    progress=progress, threads=cpu_threads)
         except Exception:
             arcpy.AddError("R.slopeunits 运行失败，详情见日志: " + log_path)
             raise
@@ -1241,7 +1374,10 @@ class SlopeUnits(object):
             "clean_method": clean_method, "make_gdb": make_gdb,
             "symbology": symbology, "map_output": map_output,
             "export_formats": export_formats, "make_bundle": make_bundle,
-            "overwrite": overwrite,
+            "overwrite": overwrite, "tiled_mode": tiled_mode,
+            "tiled_processes": tiled_processes if tiled_mode else None,
+            "tiled_tile_size": tiled_tile_size if tiled_mode else None,
+            "tiled_overlap": tiled_overlap if tiled_mode else None,
         }
         clean_failed = bool(result.get("clean_failed"))
         elapsed = (datetime.datetime.now() - start_time).total_seconds()
@@ -2397,6 +2533,7 @@ class CompareSlopeUnits(object):
         if proc.wait() != 0:
             raise arcpy.ExecuteError("重合度比较失败，见上方日志")
         arcpy.AddMessage("比较报告: " + os.path.join(out_dir, "compare_report.md"))
+
 
 
 

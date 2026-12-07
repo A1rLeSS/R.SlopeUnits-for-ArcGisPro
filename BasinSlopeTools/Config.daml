@@ -10,7 +10,7 @@
     <Image>Images\AddInDesktop32.png</Image>
     <Author>BasinSlopeCoupling</Author>
     <Company>BasinSlopeCoupling</Company>
-    <Date>2026-12-06</Date>
+    <Date>2026-12-07</Date>
     <Subject>Geoprocessing</Subject>
   </AddInInfo>
   <modules>
@@ -25,6 +25,7 @@
           <button refID="BasinSlopeTools_SlopeUnitsButton" />
           <button refID="BasinSlopeTools_BatchButton" />
           <button refID="BasinSlopeTools_SweepButton" />
+          <button refID="BasinSlopeTools_CompareButton" />
           <button refID="BasinSlopeTools_QualityButton" />
           <button refID="BasinSlopeTools_UpdateButton" />
           <button refID="BasinSlopeTools_AboutButton" />
@@ -37,6 +38,8 @@
                 smallImage="Images/Batch16.png" largeImage="Images/Batch32.png" />
         <button id="BasinSlopeTools_SweepButton" caption="参数扫描" className="SweepButton" loadOnClick="true"
                 smallImage="Images/Sweep16.png" largeImage="Images/Sweep32.png" />
+        <button id="BasinSlopeTools_CompareButton" caption="比较单元" className="CompareButton" loadOnClick="true"
+                smallImage="Images/Quality16.png" largeImage="Images/Quality32.png" />
         <button id="BasinSlopeTools_QualityButton" caption="质量报告" className="QualityReportButton" loadOnClick="true"
                 smallImage="Images/Quality16.png" largeImage="Images/Quality32.png" />
         <button id="BasinSlopeTools_UpdateButton" caption="检查更新" className="UpdateButton" loadOnClick="true"
@@ -47,6 +50,7 @@
     </insertModule>
   </modules>
 </ArcGIS>
+
 
 
 

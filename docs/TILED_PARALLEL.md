@@ -1,13 +1,13 @@
-# 分块并行斜坡单元与重合度比较（实验）
+﻿# 分块并行斜坡单元与重合度比较（实验）
 
-> 状态：已接入 ArcGIS Pro Python Toolbox，工具名为“分块并行斜坡单元（实验）”。  
+> 状态：已集成到“生成斜坡单元”工具的可选“启用分块并行（实验性）”参数；重合度比较是独立工具栏按钮。  
 > 单 DEM 的斜坡单元不是天然可分块的：`r.slopeunits.create` 依赖全局地形和坡向连续性。分块后必须在重叠区处理接缝，并用单进程结果做重合度评估。
 
 ## 1. 现有进程能力
 
-- 单 DEM 工具：只有 CPU 线程数；GRASS 模块大多不是多线程，线程数收益有限。
+- 单 DEM 工具：CPU 线程数 + 可选分块并行（实验）；GRASS 模块大多不是多线程。
 - 批量/参数扫描工具：已有 `parallel_workers`，多个独立 DEM/组合可并行。
-- 单 DEM 分块并行：ArcGIS Pro 工具“分块并行斜坡单元（实验）”，或脚本 `scripts/tiled_parallel_slope_units.py`。
+- 单 DEM 分块并行：在“生成斜坡单元”中勾选“启用分块并行（实验性）”，或使用脚本 `scripts/tiled_parallel_slope_units.py`。
 
 ## 2. 分块并行
 
@@ -16,23 +16,32 @@
 打开：
 
 ```text
-Geoprocessing → Toolboxes → BasinSlopeTools → 分块并行斜坡单元（实验）
+Geoprocessing → Toolboxes → BasinSlopeTools → 生成斜坡单元
 ```
 
-主要参数：
+在参数底部勾选：
 
 ```text
-DEM 文件 / ESRI Grid 文件夹
-输出 GeoPackage
-并行进程数 processes（1–16，建议 2–4）
-分块大小 tile_size（建议 2048）
-overlap（建议 256）
-thresh / areamin / areamax / cvmin / rf
-清理方法：优先“快速（方法1）”
-加载到当前地图
+启用分块并行（实验性，选中时警告）
 ```
 
-同一工具箱中还有：
+勾选后，下面三个参数才启用：
+
+```text
+分块并行进程数 processes（1–16，建议 2–4）
+分块大小 tile_size（建议 2048）
+overlap（建议 256）
+```
+
+运行时会输出警告，并继续生成质量报告、GDB、导出和地图图层。
+
+比较功能是独立工具栏按钮：
+
+```text
+比较单元
+```
+
+也可从 Toolboxes 打开：
 
 ```text
 比较斜坡单元（重合度）
@@ -123,4 +132,7 @@ IoU≥0.5 对象 F1: 0.9922
 - 不要把分块结果直接当作单进程结果；
 - 先用本脚本做全量重合度比较，再决定是否把 `processes` 接入 Pro 工具；
 - 若重合度不足，优先用批量工具并行处理多个独立 DEM，而不是切分单个 DEM。
+
+
+
 

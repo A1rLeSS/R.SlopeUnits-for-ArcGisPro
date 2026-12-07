@@ -32,6 +32,14 @@ namespace BasinSlopeTools
         }
     }
 
+    internal class CompareButton : Button
+    {
+        protected override void OnClick()
+        {
+            ToolLauncher.OpenTool("CompareSlopeUnits");
+        }
+    }
+
     internal static class ToolLauncher
     {
         public static void OpenTool(string toolName)
@@ -61,7 +69,7 @@ namespace BasinSlopeTools
     internal static class AddinPaths
     {
         private const string AddinId = "{7D2C4A9E-3F1B-4A77-9B6E-6B1C2D9A4E11}";
-        private const string ToolsRevision = "2026-12-06.2";
+        private const string ToolsRevision = "2026-12-07.1";
         private static string _lastError;
 
         public static string LastError => _lastError;
@@ -219,6 +227,7 @@ namespace BasinSlopeTools
         public static string ToolboxPath => Path.Combine(ToolsDir, "BasinSlopeTools.pyt");
     }
 }
+
 
 
 
