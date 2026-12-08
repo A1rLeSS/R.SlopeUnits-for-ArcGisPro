@@ -2,7 +2,7 @@
 
 [English](Installation.md) | [简体中文](安装说明.md)
 
-> Version 0.8.5 · ArcGIS Pro 3.0–3.7 · .NET 6 add-in · GRASS GIS 8.5.0
+> Version 0.8.6 · ArcGIS Pro 3.0–3.7 · .NET 6 add-in · GRASS GIS 8.5.0
 
 ## 1. What this project generates
 
@@ -19,7 +19,7 @@ Download the latest release from:
 Assets:
 
 - `BasinSlopeTools_Setup_0.8.exe` — self-contained Windows installer (includes GRASS 8.5 runtime);
-- `BasinSlopeTools_Portable_20261207.zip` — portable package and manual `install.ps1`;
+- `BasinSlopeTools_Portable_20261208.zip` — portable package and manual `install.ps1`;
 - `SHA256SUMS.txt` — verify downloads.
 
 Installation steps:
@@ -146,6 +146,7 @@ Uninstalling removes the add-in, Tools, GRASS runtime, environment variable, qua
 ## 9. Licence
 
 GPL-2.0-or-later. See the repository root `LICENSE`, `BasinSlopeTools/Licenses/THIRD_PARTY_NOTICES.txt` and `SOURCE_OFFER.txt`.
+
 
 
 

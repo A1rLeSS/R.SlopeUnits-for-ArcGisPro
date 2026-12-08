@@ -4,6 +4,19 @@
 
 All notable changes to this project are documented here. The application version follows `VERSION`; the Tools cache revision follows `TOOLS_REVISION`.
 
+## 0.8.6 — 2026-12-08
+
+### Fixed
+
+- Fixed tiled/parallel and comparison subprocesses launching `ArcGISPro.exe` instead of Python when run inside an ArcGIS Pro Python Toolbox. A new `_python_executable()` resolver selects the ArcGIS Pro Python environment.
+- This also fixes the same latent issue in batch parallel workers and the hidden tiled tool.
+- Tiled run no longer appears to hang after "converting to temporary GeoTIFF"; `[tiled]` progress now follows.
+
+### Changed
+
+- Version 0.8.6; Tools revision `2026-12-08.1`.
+- No UI behavior change; tiled mode remains experimental.
+
 ## 0.8.5 — 2026-12-07
 
 ### Added

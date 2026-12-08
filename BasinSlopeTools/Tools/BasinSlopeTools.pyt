@@ -22,8 +22,8 @@ import zipfile
 
 import arcpy
 
-TOOL_VERSION = "0.8.5"
-TOOLS_REVISION = "2026-12-07.1"
+TOOL_VERSION = "0.8.6"
+TOOLS_REVISION = "2026-12-08.1"
 
 
 def _install_language():
@@ -53,6 +53,36 @@ ENGINE_DIR = os.path.join(HERE, "grass_addons")
 if ENGINE_DIR not in sys.path:
     sys.path.insert(0, ENGINE_DIR)
 from r_slopeunits_engine import run, default_grass  # noqa: E402
+
+
+def _python_executable():
+    """Return the ArcGIS Pro Python, not ArcGISPro.exe.
+
+    Inside a Python Toolbox execute(), sys.executable is usually
+    D:\\ArcGISPro\\bin\\ArcGISPro.exe.  Launching it with script arguments
+    starts a second ArcGIS Pro process and the tool appears to hang.
+    """
+    exe = sys.executable or ""
+    if os.path.basename(exe).lower().startswith("python"):
+        return exe
+    candidates = []
+    exe_dir = os.path.dirname(exe)
+    if exe_dir:
+        candidates.extend([
+            os.path.join(exe_dir, "Python", "envs", "arcgispro-py3", "python.exe"),
+            os.path.join(os.path.dirname(exe_dir), "Python", "envs",
+                         "arcgispro-py3", "python.exe"),
+        ])
+    candidates.extend([
+        os.path.join(sys.prefix, "python.exe"),
+        os.path.join(os.environ.get("CONDA_PREFIX", ""), "python.exe"),
+        r"D:\ArcGISPro\bin\Python\envs\arcgispro-py3\python.exe",
+    ])
+    for candidate in candidates:
+        if candidate and os.path.isfile(candidate):
+            return candidate
+    raise RuntimeError(
+        "找不到 ArcGIS Pro 的 python.exe；请确认 ArcGIS Pro Python 环境完整。")
 
 PRESETS = {
     "自定义": None,
@@ -1154,7 +1184,7 @@ class SlopeUnits(object):
             if os.path.exists(out_gpkg):
                 os.remove(out_gpkg)
             cmd = [
-                sys.executable,
+                _python_executable(),
                 os.path.join(HERE, "tiled_parallel_slope_units.py"),
                 "--dem", actual_dem, "--out", out_gpkg,
                 "--processes", str(processes),
@@ -1558,7 +1588,7 @@ def _parallel_worker(task):
         env["PYTHONIOENCODING"] = "utf-8"
         creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         cmd = [
-            sys.executable,
+            _python_executable(),
             os.path.join(HERE, "parallel_worker.py"),
             task_path,
             result_path,
@@ -2424,7 +2454,7 @@ class TiledSlopeUnits(object):
             if os.path.exists(out_gpkg):
                 os.remove(out_gpkg)
             cmd = [
-                sys.executable,
+                _python_executable(),
                 os.path.join(HERE, "tiled_parallel_slope_units.py"),
                 "--dem", dem_tif,
                 "--out", out_gpkg,
@@ -2519,7 +2549,7 @@ class CompareSlopeUnits(object):
         cell = float(parameters[3].value)
         tol = str(parameters[4].value or "1 2 5").split()
         os.makedirs(out_dir, exist_ok=True)
-        cmd = [sys.executable, os.path.join(HERE, "compare_slope_units.py"),
+        cmd = [_python_executable(), os.path.join(HERE, "compare_slope_units.py"),
                "--reference", ref, "--candidate", cand,
                "--out-dir", out_dir, "--cell-size", str(cell),
                "--tolerances"] + tol
@@ -2533,6 +2563,8 @@ class CompareSlopeUnits(object):
         if proc.wait() != 0:
             raise arcpy.ExecuteError("重合度比较失败，见上方日志")
         arcpy.AddMessage("比较报告: " + os.path.join(out_dir, "compare_report.md"))
+
+
 
 
 

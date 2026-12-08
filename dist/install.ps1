@@ -113,7 +113,7 @@ try {
         }
         New-Item -ItemType Directory -Path $toolsDst -Force | Out-Null
         Copy-Item -Path (Join-Path $toolsSrc "*") -Destination $toolsDst -Recurse -Force
-        Set-Content -LiteralPath (Join-Path $toolsDst ".tools_revision") -Value "2026-12-07.1" -Encoding ASCII
+        Set-Content -LiteralPath (Join-Path $toolsDst ".tools_revision") -Value "2026-12-08.1" -Encoding ASCII
     }
 
     # Install GRASS runtime
@@ -222,6 +222,7 @@ Write-Host "Uninstall: $uninstallCmd"
 Write-Host ""
 Write-Host "Close and reopen ArcGIS Pro. The 'R.slopeunits Slope Units' tab should appear."
 Write-Host "If not, enable BasinSlopeTools in the ArcGIS Pro Add-In Manager."
+
 
 
 

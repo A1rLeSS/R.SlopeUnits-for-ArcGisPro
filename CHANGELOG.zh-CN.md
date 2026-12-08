@@ -4,6 +4,19 @@
 
 本文件记录项目的重要变更。应用版本见 `VERSION`；Tools 缓存修订号见 `TOOLS_REVISION`。
 
+## 0.8.6 — 2026-12-08
+
+### 修复
+
+- 修复 ArcGIS Pro Python Toolbox 中分块并行/比较工具错误启动 `ArcGISPro.exe` 而不是 Python 的问题；新增 `_python_executable()` 解析 ArcGIS Pro Python 环境。
+- 同时修复批量并行 worker 和隐藏分块工具中的同一问题。
+- 分块运行不会再停在“转换为临时 GeoTIFF”后无响应；随后会输出 `[tiled]` 进度。
+
+### 变更
+
+- 版本 0.8.6；Tools revision `2026-12-08.1`。
+- 界面无行为变化；分块模式仍为实验性。
+
 ## 0.8.5 — 2026-12-07
 
 ### 新增
